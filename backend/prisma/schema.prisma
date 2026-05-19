@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  ADMIN
+}
+
+enum GoalStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  RETURNED
+  REJECTED
+}
+
+enum UomType {
+  NUMERIC_HIGHER
+  NUMERIC_LOWER
+  PERCENTAGE_HIGHER
+  PERCENTAGE_LOWER
+  TIMELINE
+  ZERO_BASED
+}
+
+enum CheckInStatus {
+  NOT_STARTED
+  ON_TRACK
+  COMPLETED
+  AT_RISK
+}
+
+enum Quarter {
+  Q1
+  Q2
+  Q3
+  Q4
+}
+
+enum CycleType {
+  GOAL_SETTING
+  Q1
+  Q2
+  Q3
+  Q4
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  password     String
+  role         Role        @default(EMPLOYEE)
+  department   String      @default("General")
+  managerId    String?
+  manager      User?       @relation("ManagerHierarchy", fields: [managerId], references: [id], onDelete: SetNull)
+  reports      User[]      @relation("ManagerHierarchy")
+  goals        Goal[]
+  sharedGoals  SharedGoal[] @relation("PrimarySharedGoalOwner")
+  auditLogs    AuditLog[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Goal {
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     User        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  sharedGoalId String?
+  sharedGoal   SharedGoal? @relation(fields: [sharedGoalId], references: [id], onDelete: SetNull)
+  title        String
+  description  String
+  thrustArea   String
+  uomType      UomType
+  target       String
+  deadline     DateTime?
+  weightage    Decimal     @db.Decimal(5, 2)
+  status       GoalStatus  @default(DRAFT)
+  locked       Boolean     @default(false)
+  checkIns     CheckIn[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([employeeId, status])
+}
+
+model SharedGoal {
+  id             String   @id @default(cuid())
+  primaryOwnerId String
+  primaryOwner   User     @relation("PrimarySharedGoalOwner", fields: [primaryOwnerId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  thrustArea     String
+  uomType        UomType
+  target         String
+  deadline       DateTime?
+  goals          Goal[]
+  createdAt      DateTime @default(now())
+}
+
+model CheckIn {
+  id             String        @id @default(cuid())
+  goalId         String
+  goal           Goal          @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  quarter        Quarter
+  achievement    String
+  completionDate DateTime?
+  comment        String?
+  managerComment String?
+  status         CheckInStatus
+  progressScore  Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([goalId, quarter])
+}
+
+model CycleWindow {
+  id        String    @id @default(cuid())
+  type      CycleType @unique
+  startDate DateTime
+  endDate   DateTime
+  active    Boolean   @default(true)
+  updatedAt DateTime  @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  timestamp  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([timestamp])
+}
+
